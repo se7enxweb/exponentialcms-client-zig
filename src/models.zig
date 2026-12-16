@@ -118,13 +118,13 @@ pub const Country = struct {
 pub const CurrencyPrice = struct {
     currency: []const u8,
     value: ?f64 = null,
-    @"type": ?i64 = null,
+    type: ?i64 = null,
 };
 
 /// An enhanced link field (ngenhancedlink): a link to content of the site or to an address outside it.
 pub const EnhancedLink = struct {
     /// internal or external.
-    @"type": ?EnhancedLinkType = null,
+    type: ?EnhancedLinkType = null,
     /// The address: of the content in this siteaccess, or the external one.
     url: ?[]const u8 = null,
     label: ?[]const u8 = null,
@@ -276,7 +276,7 @@ pub const Price = struct {
 
 /// An error (RFC 9457, application/problem+json).
 pub const Problem = struct {
-    @"type": []const u8,
+    type: []const u8,
     title: []const u8,
     status: i64,
     detail: ?[]const u8 = null,

@@ -327,9 +327,19 @@ pub const Core = struct {
         var redirect_buffer: [8 * 1024]u8 = undefined;
         var response = request.receiveHead(&redirect_buffer) catch |err| return transportFailure(diagnostics, err);
 
-        var meta: Meta = .{ .status = @intFromEnum(response.head.status) };
+        // The status from the status line Head.parse checked ("HTTP/1.1 200 ..."): the same on every Zig release,
+        // where the conversion of the status enum is not.
+        var meta: Meta = .{ .status = std.fmt.parseInt(u16, response.head.bytes[9..12], 10) catch 0 };
         var headers = response.head.iterateHeaders();
         while (headers.next()) |header| try meta.read(a, header.name, header.value);
+
+        // 304 and 204 end at the empty line after the headers. std.http.Client returns them without a body
+        // reader, and reading or discarding a body would wait for the server to close the connection: mark the
+        // answer complete so the connection goes back to the pool.
+        if (meta.status == 304 or meta.status == 204) {
+            request.reader.state = .ready;
+            return core.finish(T, arena, &kept, meta, "", diagnostics);
+        }
 
         const decompress_buffer: []u8 = switch (response.head.content_encoding) {
             .identity => &.{},
@@ -348,17 +358,24 @@ pub const Core = struct {
             return transportFailure(diagnostics, err);
         };
 
+        return core.finish(T, arena, &kept, meta, body, diagnostics);
+    }
+
+    /// The value of a 2xx answer, or the error of any other with its diagnostics.
+    fn finish(core: *Core, comptime T: type, arena: *std.heap.ArenaAllocator, kept: *bool, meta: Meta, body: []const u8, diagnostics: ?*Diagnostics) Error!Response(T) {
+        _ = core;
+        const a = arena.allocator();
         if (meta.status >= 200 and meta.status < 300) {
             const value = std.json.parseFromSliceLeaky(T, a, body, parse_options) catch |err| {
                 const any: anyerror = err;
                 if (any == error.OutOfMemory) return error.OutOfMemory;
                 if (diagnostics) |d| {
-                    kept = true;
+                    kept.* = true;
                     d.* = .{ .arena = arena, .status = meta.status, .body = body, .meta = meta, .decode_error = err };
                 }
                 return error.InvalidResponse;
             };
-            kept = true;
+            kept.* = true;
             return .{ .value = value, .meta = meta, .arena = arena };
         }
 
@@ -367,7 +384,7 @@ pub const Core = struct {
         else
             std.json.parseFromSliceLeaky(models.Problem, a, body, parse_options) catch null;
         if (diagnostics) |d| {
-            kept = true;
+            kept.* = true;
             d.* = .{
                 .arena = arena,
                 .status = meta.status,
