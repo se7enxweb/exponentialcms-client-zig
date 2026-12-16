@@ -1,0 +1,86 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # The contract in schema/ is valid OpenAPI 3.1 and the generated code is what it generates.
+  contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install openapi-spec-validator==0.7.2
+      - run: python3 scripts/validate.py
+      - run: scripts/generate.sh
+      - name: The generated client is current
+        run: |
+          if [ -n "$(git status --porcelain)" ]; then git status --short | head -40; git diff | head -200; echo "::error::run scripts/generate.sh and commit the result"; exit 1; fi
+
+  fmt:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.17.1
+      - run: zig fmt --check build.zig build.zig.zon src tests examples
+
+  # The current stable Zig and the one before, on Linux, macOS and Windows, against the mock of the API.
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        zig: ["0.17.1", "0.16.0"]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: ${{ matrix.zig }}
+      - name: The mock of the API
+        run: |
+          python tests/mock_server.py mock-port.txt > mock.log 2>&1 &
+          for _ in $(seq 1 50); do [ -s mock-port.txt ] && break; sleep 0.2; done
+          echo "MOCK_URL=http://127.0.0.1:$(cat mock-port.txt)" >> "$GITHUB_ENV"
+      - run: zig build test --summary all -Dmock-url="$MOCK_URL"
+      - run: zig build
+      - name: The example against the mock
+        run: zig build children -- "$MOCK_URL/api/content/v1" 2 eng-GB | tee children.txt && test "$(wc -l < children.txt)" -eq 4
+      - name: The log of the mock
+        if: always()
+        run: cat mock.log || true
+
+  # A project takes the client as its users do: zig fetch --save of this commit.
+  consumer:
+    strategy:
+      fail-fast: false
+      matrix:
+        zig: ["0.17.1", "0.16.0"]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: ${{ matrix.zig }}
+      - working-directory: tests/consumer
+        run: |
+          zig fetch --save=exponentialcms_client "git+https://github.com/${{ github.repository }}#${{ github.event.pull_request.head.sha || github.sha }}"
+          cat build.zig.zon
+          zig build
+          ./zig-out/bin/consumer

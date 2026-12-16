@@ -1,0 +1,6 @@
+.zig-cache/
+zig-out/
+zig-pkg/
+/tests/consumer/.zig-cache/
+/tests/consumer/zig-out/
+mock-port.txt

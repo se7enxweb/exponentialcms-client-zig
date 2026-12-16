@@ -1,0 +1,22 @@
+.{
+    .name = .exponentialcms_client,
+    .version = "0.0.1",
+    .fingerprint = 0xcf5d73b7653fb5ff,
+    .minimum_zig_version = "0.16.0",
+    .dependencies = .{},
+    .paths = .{
+        "build.zig",
+        "build.zig.zon",
+        "src",
+        "examples",
+        "tests",
+        "schema",
+        "README.md",
+        "CHANGELOG.md",
+        "LICENSING.md",
+        "LICENSE-MIT",
+        "LICENSE-LGPL-2.1-or-later",
+        "LICENSE-GPL-2.0-or-later",
+        "LICENSES",
+    },
+}
