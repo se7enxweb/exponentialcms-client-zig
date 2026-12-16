@@ -309,19 +309,19 @@ pub const Core = struct {
             extra[extra_len] = .{ .name = "If-None-Match", .value = value };
             extra_len += 1;
         }
-        // Sent to the host of the base URL only: dropped when a redirect leads to another host.
-        var privileged: [1]std.http.Header = undefined;
-        var privileged_len: usize = 0;
-        if (core.authorization) |value| {
-            privileged[0] = .{ .name = "Authorization", .value = value };
-            privileged_len = 1;
-        }
-
-        var request = core.http.request(.GET, uri, .{
+        var request_options: std.http.Client.RequestOptions = .{
             .headers = .{ .user_agent = .{ .override = core.user_agent } },
             .extra_headers = extra[0..extra_len],
-            .privileged_headers = privileged[0..privileged_len],
-        }) catch |err| return transportFailure(diagnostics, err);
+        };
+        if (core.authorization) |value| {
+            // The token goes to the host of the base URL only: with one, a redirect is not followed (it comes
+            // back as error.UnexpectedStatus with its status in the diagnostics), so the token never
+            // reaches another host.
+            request_options.headers.authorization = .{ .override = value };
+            request_options.redirect_behavior = .unhandled;
+        }
+
+        var request = core.http.request(.GET, uri, request_options) catch |err| return transportFailure(diagnostics, err);
         defer request.deinit();
         request.sendBodiless() catch |err| return transportFailure(diagnostics, err);
         var redirect_buffer: [8 * 1024]u8 = undefined;

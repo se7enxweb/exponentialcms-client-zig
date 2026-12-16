@@ -74,7 +74,8 @@ pub fn main(init: std.process.Init) !void {
   a `std.http.Client` of your own (proxies, certificates, one connection pool for several clients).
 - An error answer is an error of `exponentialcms.Error`: `NotFound`, `Unauthorized`, `Forbidden`, `BadRequest`,
   `RateLimited`, `Disabled`, `ServerError`, `NotModified` (304 to `if_none_match`) ...; a failure below HTTP is
-  `TransportFailed`. Pass `.diagnostics` to keep the status, the problem details (`code`, `title`, `detail`,
+  `TransportFailed`. With a bearer token, redirects are not followed, so the token never goes to another host (a
+  3xx is `UnexpectedStatus`). Pass `.diagnostics` to keep the status, the problem details (`code`, `title`, `detail`,
   `requestId`), `retry_after`, the body and the headers.
 - The fields of a content are `std.json.Value`s keyed by the attribute identifier; `exponentialcms.fieldAs(T, ...)`
   reads one as a value type of the contract (`models.Image`, `models.RichText`, `models.Price`,
