@@ -32,7 +32,10 @@ jobs:
       - uses: mlugg/setup-zig@v2
         with:
           version: 0.17.1
-      - run: zig fmt --check build.zig build.zig.zon src tests examples
+      - name: zig fmt changes nothing
+        run: |
+          zig fmt build.zig build.zig.zon src tests examples
+          git diff --exit-code || { echo "::error::run zig fmt (and change scripts/generate.py for src/models.zig and src/client.zig)"; exit 1; }
 
   # The current stable Zig and the one before, on Linux, macOS and Windows, against the mock of the API.
   test:
@@ -56,7 +59,8 @@ jobs:
       - name: The mock of the API
         run: |
           python tests/mock_server.py mock-port.txt > mock.log 2>&1 &
-          for _ in $(seq 1 50); do [ -s mock-port.txt ] && break; sleep 0.2; done
+          for _ in $(seq 1 120); do [ -s mock-port.txt ] && break; sleep 0.5; done
+          [ -s mock-port.txt ] || { cat mock.log; echo "::error::the mock did not start"; exit 1; }
           echo "MOCK_URL=http://127.0.0.1:$(cat mock-port.txt)" >> "$GITHUB_ENV"
       - run: zig build test --summary all -Dmock-url="$MOCK_URL"
       - run: zig build

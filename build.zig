@@ -41,6 +41,11 @@ pub fn build(b: *std.Build) void {
     });
     b.installArtifact(children);
     const run_children = b.addRunArtifact(children);
-    if (b.args) |args| run_children.addArgs(args);
+    // Zig 0.17 passes the arguments after `--` with addPassthruArgs; Zig 0.16 gives them as b.args.
+    if (comptime @hasDecl(std.Build.Step.Run, "addPassthruArgs")) {
+        run_children.addPassthruArgs();
+    } else if (b.args) |args| {
+        run_children.addArgs(args);
+    }
     b.step("children", "Run the example: zig build children -- <base url> [location id] [language]").dependOn(&run_children.step);
 }
