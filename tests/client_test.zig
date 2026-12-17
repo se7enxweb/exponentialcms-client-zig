@@ -101,7 +101,8 @@ test "path parameters are percent-encoded" {
 test "resolves a path, searches and reads the contract document" {
     var client = try mockClient(.{ .base_url = "" });
     defer client.deinit();
-    const content = try client.resolvePath("/about/company", .{});
+    // the alias as urlAlias and as path (the mock wants both)
+    const content = try exponentialcms.resolve(&client, "/about/company", .{});
     defer content.deinit();
     try testing.expectEqualStrings("article", content.value.classIdentifier);
 
@@ -141,6 +142,33 @@ test "an error answer gives its problem details" {
 
     // Without diagnostics the error alone, and nothing leaks.
     try testing.expectError(error.NotFound, client.getContent(999, .{}));
+}
+
+test "a POST with a JSON body, a POST without one, and a list parameter" {
+    var client = try mockClient(.{ .base_url = "" });
+    defer client.deinit();
+    var diagnostics: exponentialcms.Diagnostics = .{};
+    defer diagnostics.deinit();
+
+    const draft = client.editorialDraftsCreate(57, .{ .body = .{ .fromVersion = 3, .language = "eng-GB" }, .diagnostics = &diagnostics }) catch |err| {
+        std.debug.print("{s}: {s}\n", .{ @errorName(err), diagnostics.body });
+        return err;
+    };
+    defer draft.deinit();
+    try testing.expectEqual(@as(i64, 4), draft.value.version);
+    try testing.expectEqualStrings("draft", draft.value.status);
+
+    const published = client.editorialDraftsPublish(57, 4, .{ .diagnostics = &diagnostics }) catch |err| {
+        std.debug.print("{s}: {s}\n", .{ @errorName(err), diagnostics.body });
+        return err;
+    };
+    defer published.deinit();
+    try testing.expectEqualStrings("published", published.value.status);
+
+    // a list, comma separated, and a 403 problem
+    try testing.expectError(error.Forbidden, client.accessCheck(&.{ "content/read", "content/edit" }, .{ .diagnostics = &diagnostics }));
+    try testing.expectEqual(@as(u16, 403), diagnostics.status);
+    try testing.expectEqual(models.ProblemCode.forbidden, diagnostics.problem.?.code);
 }
 
 test "a host that does not answer is a transport failure" {

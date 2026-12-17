@@ -1,6 +1,6 @@
 .{
     .name = .exponentialcms_client,
-    .version = "0.0.1",
+    .version = "0.0.2",
     .fingerprint = 0xcf5d73b7653fb5ff,
     .minimum_zig_version = "0.16.0",
     .dependencies = .{},

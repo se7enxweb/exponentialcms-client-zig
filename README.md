@@ -18,7 +18,7 @@ the kernel's current contract every day, validates it as OpenAPI 3.1, regenerate
 Zig 0.17 (the current stable release) and 0.16 are supported and tested on Linux, macOS and Windows.
 
 ```sh
-zig fetch --save git+https://github.com/se7enxweb/exponentialcms-client-zig#v0.0.1
+zig fetch --save git+https://github.com/se7enxweb/exponentialcms-client-zig#v0.0.2
 ```
 
 This adds `exponentialcms_client` to the `dependencies` of your `build.zig.zon`. Then, in `build.zig`:
@@ -62,9 +62,16 @@ pub fn main(init: std.process.Init) !void {
 }
 ```
 
-- Every operation of the contract is a method of `Client`: the required parameters are arguments, the optional ones
-  a struct (`.{}` for none): `limit`, `offset`, `cursor`, `sort`, `order`, `lang`, `image_aliases`,
-  `if_none_match`, `diagnostics` ... The parameter structs are in `exponentialcms.operations`.
+- Every operation of the contract is a method of `Client`, GET, POST and DELETE alike (`getContent`,
+  `editorialDraftsCreate`, `editorialDraftsPublish`, `editorialLockAcquire`, `mediaUploadSign`, `accessCheck` ...):
+  the required parameters are arguments, the optional ones a struct (`.{}` for none): `limit`, `offset`, `cursor`,
+  `sort`, `order`, `lang`, `image_aliases`, `if_none_match`, `diagnostics` ... The parameter structs are in
+  `exponentialcms.operations`.
+- A request body is a struct of `exponentialcms.models` (`EditorialDraftsCreateBody` ...), sent as JSON without its
+  null fields: an argument when the operation needs one, else `.body` in the parameter struct. A list parameter is a
+  slice, sent comma separated. A DELETE with a body needs Zig 0.17 (`error.UnsupportedRequest` on 0.16).
+- `exponentialcms.resolve(&client, "/about/company", .{})` sends the alias as `urlAlias` and as the deprecated
+  `path`: a kernel before the 6.0.15 contract knows only `path`, a current one takes `urlAlias` when both are sent.
 - A method gives a `Response(T)`: `value` (a struct of `exponentialcms.models`), `meta` (`ETag`,
   `X-Exponential-Schema`, `X-Exponential-Cache-Tags`, `X-Request-Id`, `X-RateLimit-Remaining`, `Retry-After`) and
   the arena both live in; `deinit()` frees them.
@@ -219,7 +226,7 @@ The same contract, generated for other platforms. The contract itself is describ
 
 ## Versions
 
-The first version is 0.0.1 (`version` in `build.zig.zon`). A version is a tag `v<version>` on `main` with a GitHub
+The first version was 0.0.1; the current one is `version` in `build.zig.zon`. A version is a tag `v<version>` on `main` with a GitHub
 release; a published version is never changed or replaced. The supported Zig releases are the current stable one and
 the one before; they move up in a new version.
 
