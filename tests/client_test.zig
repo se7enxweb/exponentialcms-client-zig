@@ -156,14 +156,14 @@ test "a POST with a JSON body, a POST without one, and a list parameter" {
     };
     defer draft.deinit();
     try testing.expectEqual(@as(i64, 4), draft.value.version);
-    try testing.expectEqualStrings("draft", draft.value.status);
+    try testing.expectEqual(models.EditorialVersionStatus.draft, draft.value.status);
 
     const published = client.editorialDraftsPublish(57, 4, .{ .diagnostics = &diagnostics }) catch |err| {
         std.debug.print("{s}: {s}\n", .{ @errorName(err), diagnostics.body });
         return err;
     };
     defer published.deinit();
-    try testing.expectEqualStrings("published", published.value.status);
+    try testing.expectEqual(models.EditorialScheduleResultStatus.published, published.value.status);
 
     // a list, comma separated, and a 403 problem
     try testing.expectError(error.Forbidden, client.accessCheck(&.{ "content/read", "content/edit" }, .{ .diagnostics = &diagnostics }));
