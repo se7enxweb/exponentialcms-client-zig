@@ -2,12 +2,13 @@
 //! exchange on std.http.Client and the reading of the answer.
 
 const std = @import("std");
+const builtin = @import("builtin");
 const models = @import("models.zig");
 
 const Allocator = std.mem.Allocator;
 
 /// The version of this client.
-pub const version = "0.0.1";
+pub const version = "0.0.2";
 
 /// The `User-Agent` of every request unless `Options.user_agent` sets another.
 pub const default_user_agent = "exponentialcms-client-zig/" ++ version;
@@ -44,6 +45,8 @@ pub const Error = error{
     ResponseTooLarge,
     /// The address of the request is not a valid URL.
     InvalidUrl,
+    /// A DELETE with a request body: std.http.Client of Zig 0.16 cannot send one (Zig 0.17 can).
+    UnsupportedRequest,
     /// The request failed below HTTP; see `Diagnostics.transport_error`.
     TransportFailed,
     /// The std.Io the request runs on canceled it.
@@ -187,6 +190,9 @@ pub fn Query(comptime capacity: usize) type {
 /// One request of an operation, as a generated method describes it.
 pub const Spec = struct {
     operation: []const u8,
+    method: std.http.Method = .GET,
+    /// The request body, JSON; null sends none.
+    body: ?[]const u8 = null,
     /// The path segments below the base URL, not encoded.
     path: []const []const u8,
     query: []const Pair,
@@ -194,6 +200,30 @@ pub const Spec = struct {
     accepts_language: bool = false,
     accepts_image_aliases: bool = false,
 };
+
+/// A value as the JSON of a request body, without its null fields. The caller frees it.
+pub fn jsonBody(allocator: Allocator, value: anytype) Allocator.Error![]u8 {
+    return std.json.Stringify.valueAlloc(allocator, value, .{ .emit_null_optional_fields = false });
+}
+
+/// The values of a list parameter, comma separated (style form, explode false). The caller frees it.
+pub fn joinList(allocator: Allocator, values: anytype) Allocator.Error![]u8 {
+    var out: std.ArrayList(u8) = .empty;
+    errdefer out.deinit(allocator);
+    for (values, 0..) |value, i| {
+        if (i > 0) try out.append(allocator, ',');
+        if (@TypeOf(value) == i64) {
+            var text: [20]u8 = undefined;
+            try out.appendSlice(allocator, formatInt(&text, value));
+        } else {
+            try out.appendSlice(allocator, value);
+        }
+    }
+    return out.toOwnedSlice(allocator);
+}
+
+/// Whether std.http.Client sends a body with a DELETE (Zig 0.17 and later).
+const delete_body_supported = builtin.zig_version.order(.{ .major = 0, .minor = 17, .patch = 0 }) != .lt;
 
 /// An integer as decimal text in `buffer`.
 pub fn formatInt(buffer: *[20]u8, value: i64) []const u8 {
@@ -313,6 +343,8 @@ pub const Core = struct {
             .headers = .{ .user_agent = .{ .override = core.user_agent } },
             .extra_headers = extra[0..extra_len],
         };
+        if (spec.body != null) request_options.headers.content_type = .{ .override = "application/json" };
+        if (spec.body != null and !spec.method.requestHasBody() and !delete_body_supported) return error.UnsupportedRequest;
         if (core.authorization) |value| {
             // The token goes to the host of the base URL only: with one, a redirect is not followed (it comes
             // back as error.UnexpectedStatus with its status in the diagnostics), so the token never
@@ -321,9 +353,18 @@ pub const Core = struct {
             request_options.redirect_behavior = .unhandled;
         }
 
-        var request = core.http.request(.GET, uri, request_options) catch |err| return transportFailure(diagnostics, err);
+        var request = core.http.request(spec.method, uri, request_options) catch |err| return transportFailure(diagnostics, err);
         defer request.deinit();
-        request.sendBodiless() catch |err| return transportFailure(diagnostics, err);
+        if (spec.body) |text| {
+            const payload = try a.dupe(u8, text);
+            request.sendBodyComplete(payload) catch |err| return transportFailure(diagnostics, err);
+        } else if (spec.method.requestHasBody()) {
+            // a POST, PUT or PATCH without a body: Content-Length 0
+            var none: [0]u8 = .{};
+            request.sendBodyComplete(&none) catch |err| return transportFailure(diagnostics, err);
+        } else {
+            request.sendBodiless() catch |err| return transportFailure(diagnostics, err);
+        }
         var redirect_buffer: [8 * 1024]u8 = undefined;
         var response = request.receiveHead(&redirect_buffer) catch |err| return transportFailure(diagnostics, err);
 

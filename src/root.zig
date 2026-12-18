@@ -38,6 +38,15 @@ pub const default_user_agent = transport.default_user_agent;
 /// The schema hash of the contract this client was generated from; compare `Meta.schemaMatches()`.
 pub const schema_hash = models.schema_hash;
 
+/// Resolves a URL alias (`/about/company`) to its content. The alias is sent as `urlAlias` and as the deprecated
+/// `path`: a kernel before the 6.0.15 contract knows only `path`, a current one takes `urlAlias` when both are sent.
+pub fn resolve(client: *Client, alias: []const u8, params: operations.ResolvePathParams) Error!Response(models.Content) {
+    var given = params;
+    given.url_alias = alias;
+    given.path = alias;
+    return client.resolvePath(given);
+}
+
 /// The error of `fieldAs` when the field is not a `T`.
 pub const FieldError = std.json.ParseFromValueError;
 

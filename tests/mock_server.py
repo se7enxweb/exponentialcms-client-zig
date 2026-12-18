@@ -13,7 +13,7 @@ from urllib.parse import parse_qs, urlsplit
 
 FIXTURES = pathlib.Path(__file__).resolve().parent / "fixtures"
 BASE = "/api/content/v1"
-SCHEMA = "da5fb4df49c5"
+SCHEMA = "32822b8b68a6"
 
 
 def fixture(name):
@@ -47,6 +47,28 @@ class Handler(BaseHTTPRequestHandler):
         if not condition:
             self.problem(400, "bad_request", "The mock did not get what the test sends", what)
         return condition
+
+    def do_POST(self):
+        url = urlsplit(self.path)
+        path = url.path[len(BASE):] if url.path.startswith(BASE) else url.path
+        body = self.rfile.read(int(self.headers.get("Content-Length", "0") or "0"))
+        if not self.expect(self.headers.get("User-Agent", "").startswith("exponentialcms-client-zig/"), "User-Agent"):
+            return
+        version = {"objectId": 57, "version": 4, "status": "draft", "creatorId": 14, "mine": True,
+                   "created": "2026-12-17T10:00:00+00:00", "modified": "2026-12-17T10:00:00+00:00",
+                   "initialLanguage": "eng-GB", "languages": ["eng-GB"]}
+        if path == "/editorial/objects/57/drafts":
+            if not self.expect(self.headers.get("Content-Type") == "application/json", "Content-Type"):
+                return
+            if not self.expect(json.loads(body or b"null") == {"fromVersion": 3, "language": "eng-GB"}, f"body {body!r}"):
+                return
+            return self.send(200, json.dumps(version).encode())
+        if path == "/editorial/objects/57/versions/4/publish":
+            if not self.expect(body == b"", f"no body, got {body!r}"):
+                return
+            return self.send(200, json.dumps({"objectId": 57, "version": 4, "publishAt": None, "takeDownAt": None,
+                                              "deferred": False, "status": "published"}).encode())
+        return self.problem(404, "not_found", "Not found", path)
 
     def do_GET(self):
         url = urlsplit(self.path)
@@ -91,8 +113,13 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, fixture("content.json"), headers={"ETag": '"v1"'})
         if path == "/content/remote/a b/c" or self.path.startswith(BASE + "/content/remote/a%20b%2Fc"):
             return self.send(200, fixture("content.json"))
+        if path == "/access/check":
+            if not self.expect(query == {"functions": "content/read,content/edit"}, f"query {query}"):
+                return
+            return self.problem(403, "forbidden", "Forbidden", "Not allowed for this user")
         if path == "/resolve":
-            if not self.expect(query.get("path") == "/about/company", f"query {query}"):
+            # the alias as urlAlias and as the deprecated path, for kernels before the 6.0.15 contract
+            if not self.expect(query == {"urlAlias": "/about/company", "path": "/about/company"}, f"query {query}"):
                 return
             return self.send(200, fixture("content.json"))
         if path == "/search":
