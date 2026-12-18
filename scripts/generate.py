@@ -168,7 +168,7 @@ class Contract:
 
     def struct(self, name, schema, where):
         check_keys(schema, {"type", "properties", "required", "additionalProperties"}, where)
-        if schema.get("type") != "object":
+        if schema.get("type") != "object" and not (isinstance(schema.get("type"), list) and "object" in schema["type"]):
             fail(f"{where}: a schema that is not an object is not known")
         required = set(schema.get("required", []))
         unknown = required - set(schema.get("properties", {}))
