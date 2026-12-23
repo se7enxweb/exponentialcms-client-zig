@@ -197,6 +197,8 @@ pub const Spec = struct {
     path: []const []const u8,
     query: []const Pair,
     if_none_match: ?[]const u8 = null,
+    /// `If-Match`: the ETag a write is about; 412 when it changed since.
+    if_match: ?[]const u8 = null,
     accepts_language: bool = false,
     accepts_image_aliases: bool = false,
 };
@@ -331,12 +333,16 @@ pub const Core = struct {
         const address = try core.url(a, spec);
         const uri = std.Uri.parse(address) catch return error.InvalidUrl;
 
-        var extra: [2]std.http.Header = undefined;
+        var extra: [3]std.http.Header = undefined;
         var extra_len: usize = 0;
         extra[extra_len] = .{ .name = "Accept", .value = "application/json, application/problem+json" };
         extra_len += 1;
         if (spec.if_none_match) |value| {
             extra[extra_len] = .{ .name = "If-None-Match", .value = value };
+            extra_len += 1;
+        }
+        if (spec.if_match) |value| {
+            extra[extra_len] = .{ .name = "If-Match", .value = value };
             extra_len += 1;
         }
         var request_options: std.http.Client.RequestOptions = .{

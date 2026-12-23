@@ -13,7 +13,8 @@ from urllib.parse import parse_qs, urlsplit
 
 FIXTURES = pathlib.Path(__file__).resolve().parent / "fixtures"
 BASE = "/api/content/v1"
-SCHEMA = "32822b8b68a6"
+# the schema hash of the contract in schema/, so the client sees the contract it was generated from
+SCHEMA = json.loads((pathlib.Path(__file__).resolve().parent.parent / "schema" / "SOURCE.json").read_text())["schemaHash"]
 
 
 def fixture(name):
@@ -62,9 +63,15 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if not self.expect(json.loads(body or b"null") == {"fromVersion": 3, "language": "eng-GB"}, f"body {body!r}"):
                 return
+            # the ETag the program read, as If-Match
+            if not self.expect(self.headers.get("If-Match") == '"c57-3"', f"If-Match: {self.headers.get('If-Match')}"):
+                return
             return self.send(200, json.dumps(version).encode())
         if path == "/editorial/objects/57/versions/4/publish":
             if not self.expect(body == b"", f"no body, got {body!r}"):
+                return
+            # no If-Match when the program gives none
+            if not self.expect(self.headers.get("If-Match") is None, f"no If-Match, got {self.headers.get('If-Match')}"):
                 return
             return self.send(200, json.dumps({"objectId": 57, "version": 4, "publishAt": None, "takeDownAt": None,
                                               "deferred": False, "status": "published"}).encode())
