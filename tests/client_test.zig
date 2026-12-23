@@ -150,7 +150,7 @@ test "a POST with a JSON body, a POST without one, and a list parameter" {
     var diagnostics: exponentialcms.Diagnostics = .{};
     defer diagnostics.deinit();
 
-    const draft = client.editorialDraftsCreate(57, .{ .body = .{ .fromVersion = 3, .language = "eng-GB" }, .diagnostics = &diagnostics }) catch |err| {
+    const draft = client.editorialDraftsCreate(57, .{ .body = .{ .fromVersion = 3, .language = "eng-GB" }, .if_match = "\"c57-3\"", .diagnostics = &diagnostics }) catch |err| {
         std.debug.print("{s}: {s}\n", .{ @errorName(err), diagnostics.body });
         return err;
     };

@@ -242,7 +242,9 @@ class Contract:
             fail(f"{where}: a parameter of type {kind} is not known")
         if param["in"] not in ("path", "query", "header"):
             fail(f"{where}: a parameter in {param['in']} is not known")
-        if param["in"] == "header" and param["name"].lower() != "if-none-match":
+        # If-None-Match makes a read conditional (304 when the ETag is current), If-Match a write (412 when what it
+        # changes has changed since); the transport sends both
+        if param["in"] == "header" and param["name"].lower() not in ("if-none-match", "if-match"):
             fail(f"{where}: the header parameter {param['name']} is not known")
         return {
             "name": param["name"],
@@ -509,8 +511,9 @@ def render_client(contract, operations):
             body.append("    .body = request_body,")
         body.append("    .path = &request_path,")
         body.append("    .query = request_query.slice(),")
-        if headers:
-            body.append(f"    .if_none_match = params.{headers[0]['field']},")
+        for p in headers:
+            spec_field = "if_match" if p["name"].lower() == "if-match" else "if_none_match"
+            body.append(f"    .{spec_field} = params.{p['field']},")
         body.append(f"    .accepts_language = {'true' if accepts_language else 'false'},")
         body.append(f"    .accepts_image_aliases = {'true' if accepts_aliases else 'false'},")
         body.append("}, params.diagnostics);")
