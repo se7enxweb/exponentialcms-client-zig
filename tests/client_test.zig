@@ -68,6 +68,12 @@ test "lists children with the parameters and the client defaults" {
     try testing.expectEqual(@as(?i64, 62), related[0].mainLocationId);
     const intro = (try exponentialcms.fieldAs(models.RichText, a, page.value.items[0], "intro")).?;
     try testing.expectEqualStrings("Hi", intro.text.?);
+    const tag = intro.customTags[0];
+    try testing.expectEqualStrings("factbox", tag.name);
+    try testing.expectEqualStrings("Facts", tag.attributes[0].value.?);
+    try testing.expectEqualStrings("note", tag.children[0].name);
+    try testing.expect(tag.children[0].tag == null);
+    try testing.expectEqualStrings("Nested", tag.children[0].text.?);
     try testing.expect((try exponentialcms.fieldAs(models.Image, a, page.value.items[0], "empty")) == null);
     try testing.expect((try exponentialcms.fieldAs(models.Image, a, page.value.items[0], "missing")) == null);
 }
